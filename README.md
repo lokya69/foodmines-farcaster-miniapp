@@ -1,1 +1,0 @@
-# foodmines-farcaster-miniapp
