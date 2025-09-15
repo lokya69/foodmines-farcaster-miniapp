@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Updated CSP to include Farcaster Mini App SDK -->
+    <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self' https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://esm.sh 'unsafe-inline'; style-src 'self' https://cdn.jsdelivr.net https://fonts.googleapis.com 'unsafe-inline'; font-src https://fonts.googleapis.com https://fonts.gstatic.com; img-src 'self' https://i.postimg.cc https://images.unsplash.com data:; connect-src 'self' https://wwprcezjoeuxqskzvika.supabase.co https://esm.sh;">
+    <title>Food Mines Mini App</title>
+    
+    <!-- Farcaster Mini App Metadata (Remove conflicting frame metadata) -->
+    <meta name="fc:miniapp" content='{
+      "version": "1",
+      "imageUrl": "https://food-mines-app.vercel.app/logo-1200x630.png",
+      "button": {
+        "title": "Play Food Mines",
+        "action": {
+          "type": "launch_frame",
+          "name": "FoodMines",
+          "url": "https://food-mines-app.vercel.app",
+          "splashImageUrl": "https://food-mines-app.vercel.app/logo-1200x630.png",
+          "splashBackgroundColor": "#ff6b6b"
+        }
+      }
+    }' />
+    
+    <meta name="description"
+        content="Play Food Mines, a Farcaster Mini App! Reveal safe tiles to win Food Coins, avoid spoiled food, and spin daily for rewards.">
+    <!-- Updated og:image to use specific app image -->
+    <meta property="og:title" content="Food Mines Mini App">
+    <meta property="og:description"
+        content="Reveal safe tiles to win Food Coins in Food Mines, a Farcaster game. Avoid spoiled food and spin daily for rewards!">
+    <meta property="og:image" content="https://i.postimg.cc/SsRL1Zkh/logo-1200x630.png">
+    <meta property="og:url" content="https://food-mines-app.vercel.app">
+    <meta property="og:type" content="website">
+    <!-- Updated twitter:image -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Food Mines Mini App">
+    <meta name="twitter:description" content="Reveal safe tiles to win Food Coins in Food Mines, a Farcaster game.">
+    <meta name="twitter:image" content="https://i.postimg.cc/SsRL1Zkh/logo-1200x630.png">
+    <link rel="icon" type="image/png" href="https://i.postimg.cc/pXF5nKM6/logo.png">
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <script defer src="https://unpkg.com/gsap@3.11.5/dist/gsap.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script defer
+        src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-datalabels/2.1.0/chartjs-plugin-datalabels.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <!-- Farcaster Mini App SDK -->
+    <script type="module">
+        // Import and initialize Farcaster SDK
+        import { sdk } from 'https://esm.sh/@farcaster/miniapp-sdk';
+        window.farcasterSdk = sdk;
+    </script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #ff6b6b, #4ecdc4);
+            font-family: 'Poppins', sans-serif;
+            margin: 0;
+            overflow: auto;
+        }
+
+        .tile {
+            width: 60px;
+            height: 60px;
+            background: #ccc;
+            cursor: pointer;
+            border-radius: 8px;
+            transition: transform 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            border: 2px solid #333;
+        }
+
+        .tile.revealed-safe {
+            background: #aaffaa url('https://images.unsplash.com/photo-1513104890138-7c749659a680.jpg?w=60') center/cover no-repeat;
+        }
+
+        .tile.revealed-mine {
+            background: #ffaaaa;
+        }
+
+        .tile:hover {
+            transform: scale(1.05);
+        }
+
+        #confetti {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(5, 60px);
+            gap: 8px;
+            justify-content: center;
+        }
+
+        #daily-spin:disabled {
+            background-color: #6b7280;
+            cursor: not-allowed;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+
+        .modal-content {
+            background: #1f2937;
+            padding: 20px;
+            border-radius: 8px;
+            max-width: 500px;
+            width: 90%;
+            position: relative;
+            color: white;
+            box-shadow: 0 4em 5em rgba(27, 8, 53, 0.2);
+        }
+
+        .close-button {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            cursor: pointer;
+            font-size: 20px;
+        }
+
+        #spin-wheel-container {
+            position: relative;
+            width: 200px;
+            height: 200px;
+            margin: 20px auto;
+        }
+
+        #wheel {
+            width: 100%;
+            height: 100%;
+        }
+
+        #spin-button {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: radial-gradient(#fdcf3b 50%, #d88a40 85%);
+            color: #c66e16;
+            text-transform: uppercase;
+            font-size: 1em;
+            font-weight: 600;
+            letter-spacing: 0.1em;
+            border: none;
+            cursor: pointer;
+        }
+
+        #spin-pointer {
+            position: absolute;
+            top: -10px;
+            left: 50%;
+            transform: translateX(-50%) rotate(180deg);
+            width: 0;
+            height: 0;
+            border-left: 10px solid transparent;
+            border-right: 10px solid transparent;
+            border-bottom: 20px solid white;
+            z-index: 10;
+        }
+
+        #spin-result {
+            font-size: 1.2em;
+            text-align: center;
+            color: #ffffff;
+        }
+
+        #leaderboard-table,
+        #history-table {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        #history-table table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        #history-table th,
+        #history-table td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+        }
+
+        #splash-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #1f2937 url('https://i.postimg.cc/pXF5nKM6/logo.png') center/255px auto no-repeat;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 24px;
+            z-index: 2000;
+        }
+
+        #daily-spin {
+            transition: all 0.3s ease;
+        }
+        
+        #daily-spin:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        #daily-spin.opacity-50 {
+            opacity: 0.5;
+        }
+
+        #mines-count {
+            max-height: 150px;
+            overflow-y: auto;
+            -webkit-appearance: none;
+            appearance: none;
+            background-image: url('data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"white\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><polyline points=\"6 9 12 15 18 9\"></polyline></svg>');
+            background-repeat: no-repeat;
+            background-position: right 0.5rem center;
+            background-size: 1rem;
+        }
+
+        @keyframes pulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+            }
+            70% {
+                box-shadow: 0 0 0 10px rgba(16, 185, 129, 0);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+            }
+        }
+
+        .farcaster-promo {
+            background: linear-gradient(45deg, #8b5cf6, #06b6d4);
+            border: 2px solid #a855f7;
+            padding: 15px;
+            border-radius: 10px;
+            margin: 10px 0;
+            text-align: center;
+            animation: pulse 2s infinite;
+        }
+
+        .farcaster-promo-button {
+            background: #a855f7;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 8px;
+            font-weight: bold;
+        }
+
+        .farcaster-promo-button:hover {
+            background: #9333ea;
+        }
+
+        .session-warning {
+            background: #f59e0b;
+            color: #92400e;
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+            text-align: center;
+            font-size: 0.9em;
+        }
+
+        /* Share Result Button Styling */
+        #share-result {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            color: white;
+            font-weight: bold;
+            font-size: 16px;
+            padding: 12px 24px;
+            border-radius: 50px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+            margin: 15px auto;
+            display: flex !important;
+            align-items: center;
+            justify-content: center;
+            min-width: 160px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        #share-result:hover {
+            background: linear-gradient(135deg, #764ba2 0%, #667eea 100%);
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+        }
+
+        #share-result:active {
+            transform: translateY(0);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        #share-result::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: left 0.5s;
+        }
+
+        #share-result:hover::before {
+            left: 100%;
+        }
+
+        #share-result .material-icons {
+            font-size: 18px;
+            margin-right: 8px;
+        }
+
+        /* Pulsing animation for extra attention */
+        @keyframes sharePulse {
+            0% {
+                box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            }
+            50% {
+                box-shadow: 0 4px 25px rgba(102, 126, 234, 0.4);
+            }
+            100% {
+                box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            }
+        }
+
+        #share-result.pulse-animation {
+            animation: sharePulse 2s infinite;
+        }
+    </style>
+</head>
+
+<body class="min-h-screen flex flex-col text-white">
+    <div id="splash-screen">
+        <h1>Loading Food Mines...</h1>
+    </div>
+    <header class="p-4 bg-gray-800 flex justify-between items-center">
+        <h1 class="text-2xl font-bold">Food Mines</h1>
+        <div class="flex space-x-2">
+            <div id="balance" class="text-lg">Balance: 0.0000 FC</div>
+        </div>
+    </header>
+    <main class="flex flex-col lg:flex-row p-4 gap-4 flex-grow">
+        <div class="game-area bg-gray-900 p-6 rounded-lg shadow-lg">
+            <div id="grid" class="grid"></div>
+            <p id="game-status" class="mt-4 text-center text-lg"></p>
+        </div>
+        <div class="sidebar bg-gray-800 p-6 rounded-lg shadow-lg w-full lg:w-1/3">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl">Game Controls</h2>
+                <button id="info-button"
+                    class="bg-white hover:bg-gray-200 text-black font-semibold py-1 px-3 rounded-lg">ℹ️</button>
+            </div>
+            <div class="mb-4">
+                <label for="bet-amount" class="block">Bet Amount (FC):</label>
+                <input id="bet-amount" type="number" min="1" step="1" value="1"
+                    class="w-full p-2 bg-gray-700 rounded text-white">
+            </div>
+            <div class="mb-4">
+                <label for="mines-count" class="block">Number of Spoiled Food:</label>
+                <select id="mines-count" class="w-full p-2 bg-gray-700 rounded text-white">
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                    <option value="5" selected>5</option>
+                    <option value="6">6</option>
+                    <option value="7">7</option>
+                    <option value="8">8</option>
+                    <option value="9">9</option>
+                    <option value="10">10</option>
+                    <option value="11">11</option>
+                    <option value="12">12</option>
+                    <option value="13">13</option>
+                    <option value="14">14</option>
+                    <option value="15">15</option>
+                    <option value="16">16</option>
+                    <option value="17">17</option>
+                    <option value="18">18</option>
+                    <option value="19">19</option>
+                    <option value="20">20</option>
+                    <option value="21">21</option>
+                    <option value="22">22</option>
+                    <option value="23">23</option>
+                    <option value="24">24</option>
+                </select>
+            </div>
+            <button id="start-game" class="w-full bg-green-500 p-2 rounded hover:bg-green-600">Start Game</button>
+            <button id="leaderboard-button" class="w-full bg-green-500 p-2 rounded hover:bg-green-600 mt-2">Leaderboard
+                🏆</button>
+            <button id="history-button" class="w-full bg-green-500 p-2 rounded hover:bg-green-600 mt-2">Game History
+                📜</button>
+            <button id="cash-out" class="w-full bg-yellow-500 p-2 rounded hover:bg-yellow-600 mt-2 hidden">Cash
+                Out</button>
+            <button id="daily-spin" class="w-full bg-blue-500 p-2 rounded hover:bg-blue-600 mt-2">Daily Spin</button>
+            <p id="spin-timer" class="mt-2 text-sm text-gray-300">Next spin available now</p>
+            <p id="multiplier" class="mt-4 text-lg">Multiplier: 1.00x</p>
+            <p id="potential-winnings" class="mt-4 text-lg">Potential Winnings: 0.0000 FC</p>
+        </div>
+    </main>
+    <footer class="p-4 bg-gray-800 text-center">
+        <p>Developed by <span id="developer-link" class="text-blue-400 hover:text-blue-300 cursor-pointer underline">@kratoss21</span></p>
+        <p class="mt-1">Published by <span id="publisher-link" class="text-blue-400 hover:text-blue-300 cursor-pointer underline">@lokya</span></p>
+    </footer>
+    <canvas id="confetti"></canvas>
+    <div id="info-modal" class="modal">
+        <div class="modal-content">
+            <span class="close-button" id="close-info">×</span>
+            <h2 class="text-xl mb-4">Food Mines - Game Info</h2>
+            <p><strong>Objective:</strong> Reveal safe tiles (🍕) to increase your multiplier and win Food Coins (FC).
+                Avoid spoiled food tiles (🤢)!</p>
+            <p><strong>Rules:</strong></p>
+            <ul class="list-disc pl-5">
+                <li>Choose a bet amount (min 1 FC) and number of spoiled tiles (1–24).</li>
+                <li>Click tiles to reveal safe tiles or spoiled food.</li>
+                <li>Each safe tile increases the multiplier: 1 + (revealed × 0.1 × (1 + mines × 0.1)).</li>
+                <li>Cash out to win bet × multiplier, or reveal all safe tiles to win.</li>
+                <li>Hitting a spoiled tile ends the game with no winnings.</li>
+                <li>Spin the daily wheel (every 24 hours) for rewards: 0, 5, 10, 15, or 50 FC.</li>
+            </ul>
+            <p><strong>Tip:</strong> More spoiled tiles increase the multiplier but make the game riskier!</p>
+        </div>
+    </div>
+    <div id="leaderboard-modal" class="modal">
+        <div class="modal-content">
+            <span class="close-button" id="close-leaderboard">×</span>
+            <h2 class="text-xl mb-4">Leaderboard - Top Players</h2>
+            <div id="leaderboard-table"></div>
+        </div>
+    </div>
+    <div id="spin-modal" class="modal">
+        <div class="modal-content">
+            <span class="close-button" id="close-spin">×</span>
+            <h2 class="text-xl mb-4">Daily Spin</h2>
+            <div id="spin-wheel-container">
+                <canvas id="wheel"></canvas>
+                <button id="spin-button">Spin</button>
+                <div id="spin-pointer"></div>
+            </div>
+            <p id="spin-result" class="mt-4"></p>
+        </div>
+    </div>
+    <div id="history-modal" class="modal">
+        <div class="modal-content">
+            <span class="close-button" id="close-history">×</span>
+            <h2 class="text-xl mb-4">Game History</h2>
+            <div id="history-table">
+                <table class="w-full text-white">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Bet</th>
+                            <th>Multiplier</th>
+                            <th>Winnings</th>
+                            <th>Result</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Promotional Modal for Non-Farcaster Users -->
+    <div id="farcaster-promo-modal" class="modal">
+        <div class="modal-content">
+            <span class="close-button" id="close-promo">×</span>
+            <h2 class="text-xl mb-4">🚀 Unlock Full Experience</h2>
+            <div class="farcaster-promo">
+                <p class="mb-4"><strong>You're playing in Demo Mode!</strong></p>
+                <p class="mb-4">Join Farcaster to unlock:</p>
+                <ul class="list-disc pl-5 mb-4 text-left">
+                    <li>🏆 Global Leaderboards</li>
+                    <li>💾 Persistent Progress</li>
+                    <li>📊 Game History</li>
+                    <li>🔔 Daily Spin Notifications</li>
+                    <li>👥 Social Features</li>
+                </ul>
+                <button class="farcaster-promo-button mr-2" onclick="window.open('https://warpcast.com', '_blank')">
+                    Join Farcaster Now →
+                </button>
+                <button class="farcaster-promo-button" onclick="document.getElementById('farcaster-promo-modal').style.display='none'" 
+                        style="background: #6b7280;">
+                    Continue Demo
+                </button>
+            </div>
+        </div>
+    </div>
+    <script>
+        // Global user type tracking
+        window.isFarcasterUser = false;
+        window.isSessionOnly = false;
+
+        // Global functions for mines.js to check user permissions
+        window.canAccessLeaderboard = function() {
+            return window.isFarcasterUser;
+        };
+
+        window.canAccessHistory = function() {
+            return window.isFarcasterUser;
+        };
+
+        window.shouldShowPromoInsteadOfFeature = function(feature) {
+            if (window.isSessionOnly) {
+                showFarcasterPromo(feature);
+                return true;
+            }
+            return false;
+        };
+
+        const initializeFarcaster = async () => {
+            console.log('Initializing Farcaster Mini App SDK:', new Date());
+            try {
+                // Wait for SDK to be available
+                let attempts = 0;
+                while (!window.farcasterSdk && attempts < 50) {
+                    await new Promise(resolve => setTimeout(resolve, 100));
+                    attempts++;
+                }
+                
+                if (window.farcasterSdk) {
+                    // Initialize the SDK
+                    await window.farcasterSdk.actions.ready({ disableNativeGestures: true });
+                    
+                    // Get user context
+                    const context = await window.farcasterSdk.context;
+                    
+                    // Enhanced FID extraction with better error handling
+                    let userFid = null;
+                    let userInfo = null;
+                    
+                    try {
+                        if (context && context.user && context.user.fid) {
+                            const fidValue = context.user.fid;
+                            
+                            // Convert FID to number first, then to string for consistency
+                            if (typeof fidValue === 'number') {
+                                userFid = fidValue;
+                            } else if (typeof fidValue === 'string' && !isNaN(parseInt(fidValue))) {
+                                userFid = parseInt(fidValue);
+                            } else if (fidValue && typeof fidValue === 'object') {
+                                // Handle Proxy objects
+                                const numValue = Number(fidValue);
+                                if (!isNaN(numValue) && numValue > 0) {
+                                    userFid = numValue;
+                                }
+                            }
+                            
+                            // Store user info for display
+                            userInfo = {
+                                fid: userFid,
+                                username: context.user.username || 'Anonymous',
+                                displayName: context.user.displayName || 'User',
+                                pfpUrl: context.user.pfpUrl || null
+                            };
+                        }
+                    } catch (conversionError) {
+                        console.warn('Error extracting user FID:', conversionError);
+                    }
+                    
+                    // Store globally
+                    window.userFid = userFid;
+                    window.userInfo = userInfo;
+                    
+                    // Set user type
+                    if (userFid && userFid > 0) {
+                        window.isFarcasterUser = true;
+                        window.isSessionOnly = false;
+                        console.log('Authenticated Farcaster User FID:', userFid);
+                        console.log('User Info:', userInfo);
+                    } else {
+                        window.isFarcasterUser = false;
+                        window.isSessionOnly = true;
+                        console.log('Running in Farcaster but no valid user - session only mode');
+                    }
+                    
+                    // Only prompt for Mini App features if user is authenticated
+                    if (window.isFarcasterUser) {
+                        // Check if user has added the Mini App
+                        const isAdded = context.client?.added;
+                        if (!isAdded) {
+                            // Prompt user to add Mini App for better experience
+                            setTimeout(async () => {
+                                try {
+                                    await showAddMiniAppPrompt();
+                                } catch (e) {
+                                    console.log('Add Mini App prompt dismissed or failed:', e);
+                                }
+                            }, 2000);
+                        } else {
+                            // Check notification permissions
+                            setTimeout(async () => {
+                                try {
+                                    await checkNotificationPermissions();
+                                } catch (e) {
+                                    console.log('Notification check failed:', e);
+                                }
+                            }, 1000);
+                        }
+                    }
+                    
+                    // Update header with user info
+                    updateUserDisplay();
+                    
+                } else {
+                    console.warn('Farcaster SDK not available - running in demo mode for non-Farcaster users');
+                    window.userFid = null;
+                    window.userInfo = null;
+                    window.isFarcasterUser = false;
+                    window.isSessionOnly = true;
+                }
+                
+                // Show appropriate user experience
+                setupUserExperience();
+                
+                // Hide splash screen
+                const splash = document.getElementById('splash-screen');
+                if (splash) splash.style.display = 'none';
+                
+            } catch (error) {
+                console.error('Farcaster SDK initialization error:', error);
+                window.userFid = null;
+                window.userInfo = null;
+                window.isFarcasterUser = false;
+                window.isSessionOnly = true;
+                
+                // Show demo mode for errors
+                setupUserExperience();
+                
+                const splash = document.getElementById('splash-screen');
+                if (splash) splash.style.display = 'none';
+            }
+        };
+
+        async function showAddMiniAppPrompt() {
+            if (!window.farcasterSdk) {
+                console.log('SDK not available for Mini App prompt');
+                return;
+            }
+            
+            try {
+                // First, prompt to add the Mini App
+                await window.farcasterSdk.actions.addMiniApp();
+                console.log('Mini App added successfully');
+                
+                // After successful add, request notifications
+                setTimeout(async () => {
+                    try {
+                        await requestNotificationPermissions();
+                    } catch (e) {
+                        console.log('Notification request failed:', e);
+                    }
+                }, 1000);
+                
+            } catch (error) {
+                console.log('Add Mini App declined or failed:', error);
+                
+                // Even if add failed, still try to request notifications
+                setTimeout(async () => {
+                    try {
+                        await requestNotificationPermissions();
+                    } catch (e) {
+                        console.log('Standalone notification request failed:', e);
+                    }
+                }, 500);
+            }
+        }
+
+        async function requestNotificationPermissions() {
+            if (!window.farcasterSdk) {
+                console.log('Farcaster SDK not available');
+                return;
+            }
+            
+            try {
+                // Try to request notification permissions
+                const result = await window.farcasterSdk.actions.requestNotifications();
+                console.log('Notification permission result:', result);
+                
+                if (result && result.success) {
+                    console.log('Notification permissions granted successfully');
+                    localStorage.setItem('notificationPermission', 'granted');
+                    
+                    // Send notification setup to our server
+                    try {
+                        let fid = 'default_user';
+                        if (window.userFid && typeof window.userFid === 'number') {
+                            fid = window.userFid.toString();
+                        } else if (window.userFid && typeof window.userFid === 'string' && window.userFid !== 'null') {
+                            fid = window.userFid;
+                        }
+                        
+                        await fetch('/api/notification-token', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                fid: fid,
+                                token: result.token || 'permission_granted',
+                                type: 'daily-spin'
+                            })
+                        });
+                        console.log('Notification setup saved for daily spin reminders');
+                    } catch (e) {
+                        console.error('Failed to save notification setup:', e);
+                    }
+                } else {
+                    console.log('Notification permissions not granted or not supported');
+                }
+            } catch (error) {
+                console.log('Notification request failed or not supported:', error);
+                // Don't block the app if notifications fail
+            }
+        }
+
+        async function checkNotificationPermissions() {
+            if (!window.farcasterSdk) return;
+            
+            try {
+                const context = await window.farcasterSdk.context;
+                
+                // Check if notifications are already enabled
+                if (context.client && context.client.notificationsEnabled) {
+                    console.log('Notifications already enabled for this Mini App');
+                    localStorage.setItem('notificationPermission', 'granted');
+                } else {
+                    console.log('Notifications not enabled, will request during user flow');
+                }
+            } catch (error) {
+                console.log('Could not check notification permissions:', error);
+            }
+        }
+
+        function updateUserDisplay() {
+            const header = document.querySelector('header h1');
+            if (header) {
+                if (window.isFarcasterUser && window.userInfo) {
+                    const welcomeText = `Food Mines - Welcome ${window.userInfo.displayName}!`;
+                    header.textContent = welcomeText.length > 40 
+                        ? `Food Mines - ${window.userInfo.username}` 
+                        : welcomeText;
+                } else if (window.isSessionOnly) {
+                    header.textContent = 'Food Mines - Demo Mode';
+                }
+            }
+        }
+
+        // Setup user experience based on user type
+        function setupUserExperience() {
+            if (window.isSessionOnly) {
+                // Add session warning for non-Farcaster users
+                addSessionWarning();
+                // Modify buttons to show promotional messages
+                addPromotionalMessages();
+            }
+        }
+
+        function addSessionWarning() {
+            const sidebar = document.querySelector('.sidebar');
+            if (sidebar) {
+                const warningDiv = document.createElement('div');
+                warningDiv.className = 'session-warning';
+                warningDiv.innerHTML = '⚠️ Demo Mode: Progress resets on refresh. Join Farcaster to save your data!';
+                sidebar.insertBefore(warningDiv, sidebar.firstChild.nextSibling);
+            }
+        }
+
+        function addPromotionalMessages() {
+            // Add promo messages after specific buttons
+            const leaderboardBtn = document.getElementById('leaderboard-button');
+            const historyBtn = document.getElementById('history-button');
+            const dailySpinBtn = document.getElementById('daily-spin');
+
+            if (leaderboardBtn) {
+                // Completely override the button functionality
+                leaderboardBtn.style.opacity = '0.7';
+                leaderboardBtn.style.cursor = 'help';
+                
+                const promoDiv = document.createElement('div');
+                promoDiv.className = 'farcaster-promo';
+                promoDiv.innerHTML = `
+                    <div style="font-size: 0.9em;">🏆 Want to compete globally?</div>
+                    <button class="farcaster-promo-button" onclick="showFarcasterPromo('leaderboard')">
+                        Join Farcaster to Access Leaderboards!
+                    </button>
+                `;
+                leaderboardBtn.parentNode.insertBefore(promoDiv, leaderboardBtn.nextSibling);
+
+                // Immediately override click behavior
+                leaderboardBtn.onclick = (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    showFarcasterPromo('leaderboard');
+                    return false;
+                };
+            }
+
+            if (historyBtn) {
+                // Completely override the button functionality
+                historyBtn.style.opacity = '0.7';
+                historyBtn.style.cursor = 'help';
+                
+                const promoDiv = document.createElement('div');
+                promoDiv.className = 'farcaster-promo';
+                promoDiv.innerHTML = `
+                    <div style="font-size: 0.9em;">📊 Save your game history?</div>
+                    <button class="farcaster-promo-button" onclick="showFarcasterPromo('history')">
+                        Join Farcaster to Save Progress!
+                    </button>
+                `;
+                historyBtn.parentNode.insertBefore(promoDiv, historyBtn.nextSibling);
+
+                // Immediately override click behavior
+                historyBtn.onclick = (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    showFarcasterPromo('history');
+                    return false;
+                };
+            }
+        }
+
+        // Show Farcaster promotional modal
+        function showFarcasterPromo(feature) {
+            const messages = {
+                leaderboard: {
+                    title: '🏆 Global Leaderboards',
+                    content: 'Compete with players worldwide! See top scores, challenge friends, and climb the rankings.',
+                    benefit: 'Join Farcaster to access global leaderboards and social features!'
+                },
+                history: {
+                    title: '📊 Game History & Progress',
+                    content: 'Track your wins, losses, best streaks, and total earnings across all sessions.',
+                    benefit: 'Join Farcaster to save your game history permanently!'
+                },
+                goodScore: {
+                    title: '🎉 Amazing Score!',
+                    content: 'You just earned a great score! Imagine keeping this progress forever.',
+                    benefit: 'Join Farcaster to save your achievements and compete with friends!'
+                }
+            };
+
+            const modal = document.createElement('div');
+            modal.className = 'modal';
+            modal.style.display = 'flex';
+            modal.innerHTML = `
+                <div class="modal-content">
+                    <span class="close-button" onclick="this.parentElement.parentElement.remove()">×</span>
+                    <h2 class="text-xl mb-4">${messages[feature].title}</h2>
+                    <p class="mb-4">${messages[feature].content}</p>
+                    <div class="farcaster-promo">
+                        <strong>${messages[feature].benefit}</strong>
+                        <br><br>
+                        <button class="farcaster-promo-button" onclick="window.open('https://warpcast.com', '_blank')">
+                            Open Farcaster →
+                        </button>
+                        <button class="farcaster-promo-button" onclick="this.parentElement.parentElement.parentElement.remove()" 
+                                style="background: #6b7280; margin-left: 10px;">
+                            Continue Demo
+                        </button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(modal);
+        }
+
+        // Function to trigger promo after good games (called from mines.js)
+        window.triggerGoodScorePromo = function(multiplier, winnings) {
+            if (window.isSessionOnly && (multiplier > 2.0 || winnings > 50)) {
+                setTimeout(() => {
+                    showFarcasterPromo('goodScore');
+                }, 1000);
+            }
+        }
+
+        // Function to show session reset warning (called on page load)
+        window.showSessionResetWarning = function() {
+            if (window.isSessionOnly && localStorage.getItem('hasPlayedBefore')) {
+                const warningDiv = document.createElement('div');
+                warningDiv.className = 'session-warning';
+                warningDiv.innerHTML = '⚠️ Your previous session data was reset. Join Farcaster to keep your progress forever!';
+                warningDiv.style.position = 'fixed';
+                warningDiv.style.top = '20px';
+                warningDiv.style.left = '50%';
+                warningDiv.style.transform = 'translateX(-50%)';
+                warningDiv.style.zIndex = '3000';
+                warningDiv.style.maxWidth = '90%';
+                document.body.appendChild(warningDiv);
+                
+                setTimeout(() => {
+                    warningDiv.remove();
+                }, 5000);
+            }
+            // Mark that user has played before
+            localStorage.setItem('hasPlayedBefore', 'true');
+        }
+
+        // Handle developer and publisher profile links
+        function handleProfileLinks() {
+            // Developer link - kratoss21 (FID: 1153517)
+            const developerLink = document.getElementById('developer-link');
+            if (developerLink) {
+                developerLink.addEventListener('click', async () => {
+                    try {
+                        if (window.farcasterSdk && window.farcasterSdk.actions.viewProfile) {
+                            // Use Farcaster SDK to view developer profile within the app
+                            await window.farcasterSdk.actions.viewProfile({ fid: 1153517 });
+                        } else {
+                            // Fallback: open Warpcast profile in new tab
+                            window.open('https://warpcast.com/kratoss21', '_blank');
+                        }
+                    } catch (error) {
+                        console.log('Could not open developer profile, using fallback:', error);
+                        // Fallback: open Warpcast profile in new tab
+                        window.open('https://warpcast.com/kratoss21', '_blank');
+                    }
+                });
+            }
+
+            // Publisher link - lokya (FID: 268682)
+            const publisherLink = document.getElementById('publisher-link');
+            if (publisherLink) {
+                publisherLink.addEventListener('click', async () => {
+                    try {
+                        if (window.farcasterSdk && window.farcasterSdk.actions.viewProfile) {
+                            // Use Farcaster SDK to view publisher profile within the app
+                            await window.farcasterSdk.actions.viewProfile({ fid: 268682 });
+                        } else {
+                            // Fallback: open Warpcast profile in new tab
+                            window.open('https://warpcast.com/lokya', '_blank');
+                        }
+                    } catch (error) {
+                        console.log('Could not open publisher profile, using fallback:', error);
+                        // Fallback: open Warpcast profile in new tab
+                        window.open('https://warpcast.com/lokya', '_blank');
+                    }
+                });
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initializeFarcaster();
+            handleProfileLinks();
+            
+            // Show session reset warning if applicable
+            setTimeout(() => {
+                if (window.showSessionResetWarning) {
+                    window.showSessionResetWarning();
+                }
+            }, 2000);
+            
+            // Override button clicks for non-Farcaster users (after mines.js loads)
+            setTimeout(() => {
+                setupButtonOverrides();
+            }, 3000);
+
+            // Also override when page is fully loaded
+            window.addEventListener('load', () => {
+                setTimeout(() => {
+                    setupButtonOverrides();
+                }, 1000);
+            });
+        });
+
+        // Setup button click overrides for demo users
+        function setupButtonOverrides() {
+            if (window.isSessionOnly) {
+                const leaderboardBtn = document.getElementById('leaderboard-button');
+                const historyBtn = document.getElementById('history-button');
+
+                if (leaderboardBtn) {
+                    // Remove all existing event listeners and override with promo
+                    leaderboardBtn.replaceWith(leaderboardBtn.cloneNode(true));
+                    const newLeaderboardBtn = document.getElementById('leaderboard-button');
+                    newLeaderboardBtn.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        showFarcasterPromo('leaderboard');
+                        return false;
+                    });
+                    // Disable the button functionality completely
+                    newLeaderboardBtn.onclick = (e) => {
+                        e.preventDefault();
+                        showFarcasterPromo('leaderboard');
+                        return false;
+                    };
+                }
+
+                if (historyBtn) {
+                    // Remove all existing event listeners and override with promo
+                    historyBtn.replaceWith(historyBtn.cloneNode(true));
+                    const newHistoryBtn = document.getElementById('history-button');
+                    newHistoryBtn.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        showFarcasterPromo('history');
+                        return false;
+                    });
+                    // Disable the button functionality completely
+                    newHistoryBtn.onclick = (e) => {
+                        e.preventDefault();
+                        showFarcasterPromo('history');
+                        return false;
+                    };
+                }
+            }
+        }
+    </script>
+    <script type="module" src="/mines.js"></script>
+</body>
+
+</html>
